@@ -14,6 +14,9 @@ import { picuWorkerNota } from '@/lib/nota/worker'
 // untuk panggilan di after() di bawah.
 export const maxDuration = 60
 
+// Nama jenis pemakaian di tabel batas_pemakaian (migrasi 20)
+const JENIS_KUOTA_NOTA = 'unggah_nota'
+
 function balas(isi: Record<string, unknown>, status: number) {
   return Response.json(isi, {
     status,
@@ -72,6 +75,20 @@ export async function POST(request: NextRequest) {
 
     // id pernikahan selalu dari server, tidak pernah dari form
     const path = susunPathNota(pernikahan.id, crypto.randomUUID(), tipe.ekstensi)
+
+    // Jatah harian dipakai sebelum nota dicatat. Hitungannya ada di database, atomik, dan
+    // tidak turun saat nota dihapus, jadi foto sampah yang nanti ditolak AI tetap terhitung.
+    // Bila penyimpanan di bawah gagal, jatah tidak dikembalikan. Itu disengaja supaya
+    // tidak ada jalur untuk mengulang tanpa batas, dan kegagalan seperti itu jarang terjadi.
+    const { error: galatKuota } = await supabase.rpc('pakai_kuota', {
+      p_jenis: JENIS_KUOTA_NOTA,
+    })
+    if (galatKuota) {
+      // Kode P0001 berasal dari fungsi kita sendiri, pesannya aman dan berbahasa Indonesia
+      if (galatKuota.code === 'P0001') return galat(galatKuota.message, 429)
+      console.error('[POST /api/receipts/upload] gagal memakai jatah harian, kode:', galatKuota.code)
+      return galat('Gagal memeriksa batas unggahan', 500)
+    }
 
     // Baris dicatat lebih dulu supaya batas unggahan (trigger database) menolak sebelum
     // ada berkas yang memakan kuota Storage. Bila penyimpanan berkas gagal, baris dihapus.
