@@ -75,7 +75,7 @@ func TestMuatTokenDitolakDenganAlasanYangBenar(t *testing.T) {
 		"terlalu pendek":     {"abcdef0123456789", "WORKER_TOKEN tidak valid"},
 		"bukan heksadesimal": {strings.Repeat("g", 64), "WORKER_TOKEN tidak valid"},
 		// Pola kunci API Google, kesalahan yang nyata pernah terjadi saat menyiapkan akun
-		"mirip kunci Google": {"AIzaSyA-1234567890abcdefghijklmnopqrstuvw", "bukan kunci API milik penyedia AI"},
+		"mirip kunci Google": {"AIzaSy-kunci-palsu-uji", "bukan kunci API milik penyedia AI"},
 		"mengandung spasi":   {tokenSah[:32] + " " + tokenSah[32:], "WORKER_TOKEN tidak valid"},
 	}
 	for nama, k := range kasus {

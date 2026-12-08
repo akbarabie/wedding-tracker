@@ -28,6 +28,7 @@ type Konfigurasi struct {
 	TokenWorker       Rahasia
 	SupabaseURL       string
 	SupabaseSecretKey Rahasia
+	LLM               LLM
 }
 
 // Muat membaca konfigurasi lewat fungsi ambil, biasanya os.Getenv. Fungsi diberikan dari
@@ -63,6 +64,10 @@ func Muat(ambil func(string) string) (Konfigurasi, error) {
 		masalah = append(masalah, err.Error())
 	}
 	k.SupabaseSecretKey = Rahasia(kunci)
+
+	llm, masalahLLM := muatLLM(ambil)
+	k.LLM = llm
+	masalah = append(masalah, masalahLLM...)
 
 	if len(masalah) > 0 {
 		return Konfigurasi{}, laporkan(masalah)

@@ -15,7 +15,11 @@ import (
 	"strings"
 	"syscall"
 
+	"errors"
+
 	"github.com/akbarabie/wedding-tracker/worker/internal/konfigurasi"
+	"github.com/akbarabie/wedding-tracker/worker/internal/llm"
+	"github.com/akbarabie/wedding-tracker/worker/internal/nota"
 	"github.com/akbarabie/wedding-tracker/worker/internal/server"
 	"github.com/akbarabie/wedding-tracker/worker/internal/supabase"
 )
@@ -43,13 +47,39 @@ func jalankan() int {
 	}
 
 	// Klien dibuat di sini supaya alamat atau kunci yang cacat ketahuan saat start, bukan
-	// saat nota pertama datang. Handler pemrosesan nota (Tugas 4) memakainya.
-	if _, err := supabase.Baru(cfg.SupabaseURL, cfg.SupabaseSecretKey.Nilai()); err != nil {
+	// saat nota pertama datang.
+	klienDB, err := supabase.Baru(cfg.SupabaseURL, cfg.SupabaseSecretKey.Nilai())
+	if err != nil {
 		log.Error("klien Supabase tidak bisa dibuat", "galat", err)
 		return 1
 	}
 
-	handler, err := server.Baru(server.Opsi{Token: cfg.TokenWorker.Nilai(), Log: log})
+	// Tanpa kunci penyedia AI, worker tetap berjalan karena reminder tidak membutuhkannya.
+	// Hanya pemrosesan nota yang tidak tersedia, dan itu dicatat jelas saat start.
+	rantai, err := llm.BangunRantai(cfg.LLM, log)
+	switch {
+	case errors.Is(err, llm.ErrTidakAdaPenyedia):
+		log.Warn("tidak ada kunci penyedia AI, pemrosesan nota tidak akan tersedia")
+	case err != nil:
+		log.Error("rantai AI tidak bisa disusun", "galat", err)
+		return 1
+	default:
+		log.Info("rantai AI siap", "urutan", rantai.Kunci())
+	}
+
+	// Rantai bertipe pointer yang bisa nil. Dibungkus ke antarmuka hanya bila ada, karena
+	// pointer nil di dalam antarmuka tidak sama dengan antarmuka nil.
+	var pembaca nota.Pembaca
+	if rantai != nil {
+		pembaca = rantai
+	}
+	pemroses := &nota.Pemroses{DB: klienDB, LLM: pembaca, Log: log}
+
+	handler, err := server.Baru(server.Opsi{
+		Token:      cfg.TokenWorker.Nilai(),
+		Log:        log,
+		ProsesNota: &nota.Handler{P: pemroses, Log: log},
+	})
 	if err != nil {
 		log.Error("gagal menyusun server", "galat", err)
 		return 1
